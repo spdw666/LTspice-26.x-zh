@@ -42,6 +42,8 @@ k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)
 k32.LoadLibraryExW.restype = wintypes.HMODULE
 k32.LoadLibraryExW.argtypes = [wintypes.LPCWSTR, wintypes.HANDLE, wintypes.DWORD]
+k32.FreeLibrary.restype = wintypes.BOOL
+k32.FreeLibrary.argtypes = [wintypes.HMODULE]
 u32.LoadMenuW.restype = wintypes.HMENU
 u32.LoadMenuW.argtypes = [wintypes.HMODULE, wintypes.LPCWSTR]
 u32.GetMenuStringW.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.LPWSTR, ctypes.c_int, wintypes.UINT]
@@ -70,6 +72,16 @@ def menu_texts(mid):
 
 pe = pefile.PE(SRC)
 DATA = pe.__data__
+
+def file_version(pe):
+    """读 PE 版本资源；缺失时返回 None。"""
+    try:
+        f = pe.VS_FIXEDFILEINFO[0]
+    except (AttributeError, IndexError):
+        return None
+    return "%d.%d.%d.%d" % (f.FileVersionMS >> 16, f.FileVersionMS & 0xFFFF,
+                            f.FileVersionLS >> 16, f.FileVersionLS & 0xFFFF)
+
 def rva2off(r):
     for s in pe.sections:
         if s.VirtualAddress <= r < s.VirtualAddress + max(s.Misc_VirtualSize, s.SizeOfRawData):
@@ -139,7 +151,8 @@ for e in pe.DIRECTORY_ENTRY_RESOURCE.entries:
             slots.append(slot)
 
 k32.FreeLibrary(HMOD)
-json.dump({"exe": SRC, "sha256": hashlib.sha256(open(SRC, "rb").read()).hexdigest(),
+json.dump({"exe": os.path.basename(SRC), "version": file_version(pe),
+           "sha256": hashlib.sha256(open(SRC, "rb").read()).hexdigest(),
            "slots": slots}, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 from collections import Counter
 print("槽位总数:", len(slots), Counter(s["kind"] for s in slots))

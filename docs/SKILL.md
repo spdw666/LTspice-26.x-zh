@@ -38,10 +38,12 @@ description: |
    `%LOCALAPPDATA%\Programs\ADI\LTspice` 或 `C:\Program Files\ADI\LTspice`。
    可用快捷方式解析确认：`(New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\LTspice.lnk").TargetPath`。
 2. `pip install pefile`（唯一依赖，Python 3.8+，Windows）。
-3. 首次部署（**不要加 `--restore`**）：
+3. 首次部署（**不要加 `--restore`**）。按文件版本选择补丁，不能混用：
+   - **26.2.1.3** → `patches/ltspice-26.2.1.3-zh.patch.json`
+   - **26.1.1** → `patches/ltspice-26.1.1-zh.patch.json`
 
    ```
-   python tools/apply_patch.py --patch patches/ltspice-26.1.1-zh.patch.json --exe "<目录>/LTspice.exe" --backup
+   python tools/apply_patch.py --patch "<对应版本的补丁>" --exe "<目录>/LTspice.exe" --backup
    ```
 
    之后重装或重置时再加 `--restore`（会先从备份还原再打补丁）。
@@ -50,7 +52,8 @@ description: |
    `不合规拒绝 0 处`。非 0 时磁盘完全没有改动，可以放心修。
 5. 启动 LTspice，确认菜单为「文件 / 视图 / 工具 / 帮助」，并试着打开元件属性编辑器
    （选中元件按 Ctrl+右键 → Properties）。菜单文本也可以用 `GetMenuStringW` 直接读运行中窗口做机器校验。
-6. 工具链改动后可跑 `python tests/test_regression.py -v`（56 项）确认防护未被削弱。
+6. 工具链改动后可跑 `python tests/test_regression.py -v`（59 项）确认防护未被削弱。
+   26.2.1.3 的真实程序重放用 `LTSPICE_EN_EXE_262` 指向该版本的原始英文备份。
 
 ## 重新出补丁（换了版本或要改词条）
 
@@ -67,6 +70,9 @@ python tools/make_patch.py --slots slots.json --dict zh_dict.json --exe "<原始
 改 `dict/zh_dict.json` 里的 `"英文原文": "中文译文"` 即可调整词条；译文超长会被自动跳过并计数。
 `make_patch.py` 会在 sha256 与 exe 不符时直接失败（偏移已失效），并逐个槽位校验边界与字节，
 有坏槽位就不产出补丁 —— 遇到失败先重跑 `scan_slots.py`，不要绕过。
+
+`scan_slots.py` 只从原始英文程序生成基准，产出的元数据记录 PE 版本与原始文件名（不含本机目录）。
+现有基准为 `dict/slots-26.1.1.json` 与 `dict/slots-26.2.1.3.json`；不要用已汉化的安装文件重扫。
 
 ## 还原
 

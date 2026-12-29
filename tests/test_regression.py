@@ -10,10 +10,11 @@ r"""工具链回归测试（针对 apply_patch.py / make_patch.py 的防护逻�
   2. 不合规输入拒绝：空原文、内嵌 NUL、非法 kind、非法/越界偏移、孤立代理项；
   3. 事务性：预检未全过则目标 / --out / 备份 / 根目录都不许有任何改动。
 
-真实 exe 的只读一致性用例需设 LTSPICE_EN_EXE 指向**原始英文** LTspice.exe，
-未设置时自动跳过（不碰已安装的 LTspice，不写任何安装目录）。
+真实 exe 的只读一致性用例分别用 LTSPICE_EN_EXE（26.1.1）与 LTSPICE_EN_EXE_262（26.2.1.3）
+指向**原始英文** LTspice.exe，未提供时自动跳过（不碰已安装的 LTspice，不写任何安装目录）。
 """
 import hashlib, importlib.util, json, os, struct, subprocess, sys, tempfile, unittest
+from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -32,6 +33,7 @@ mp = _load("lt_make_patch", REPO / "tools" / "make_patch.py")
 dl = _load("lt_dlg", REPO / "tools" / "dlg.py")
 
 EN_EXE = os.environ.get("LTSPICE_EN_EXE", r"D:\Program Files\ADI\LTspice\LTspice.exe.orig-26.1.1.bak")
+EN_EXE_262 = os.environ.get("LTSPICE_EN_EXE_262", r"D:\Program Files\ADI\LTspice\LTspice.exe.orig.bak")
 
 
 def u16(s):
@@ -618,6 +620,90 @@ class TestRealData(unittest.TestCase):
         self.assertEqual((stats["wrong_len"], stats["ambiguous"], stats["rejected"]), (0, 0, 0))
         self.assertEqual(hashlib.sha256(bytes(data)).hexdigest(),
                          "e7759a9c113a290b2ec92843281f0fff386bf30891640b5c892396d547419651")
+
+
+class TestRelease262(unittest.TestCase):
+    """26.2.1.3 发布数据的仓库内一致性；不需要本机安装 LTspice。"""
+
+    SHA_EN = "df55998a759798712b74552d126255320e3555fbaac38b6b65f4994be7ee703f"
+    SHA_ZH = "8c8f9d0a0bfb5f2e03d0b60eedd3a47e3d2e5c7451f2d9e5a352fa4e552fffec"
+
+    def baseline(self):
+        return json.loads((REPO / "dict" / "slots-26.2.1.3.json").read_text(encoding="utf-8"))
+
+    def release(self):
+        return json.loads((REPO / "patches" / "ltspice-26.2.1.3-zh.patch.json").read_text(encoding="utf-8"))
+
+    def test_baseline_metadata_and_counts(self):
+        meta = self.baseline()
+        self.assertEqual(meta["sha256"], self.SHA_EN)
+        self.assertEqual(meta["version"], "26.2.1.3")
+        self.assertEqual(meta["exe"], "LTspice.exe.orig.bak")
+        self.assertEqual(len(meta["slots"]), 2776)
+        self.assertEqual(len({s["abs"] for s in meta["slots"]}), 2776)
+        self.assertEqual(Counter(s["kind"] for s in meta["slots"]),
+                         {"dialog": 1214, "menu": 1061, "string": 501})
+
+    def test_patch_matches_dictionary_and_baseline(self):
+        meta, patch = self.baseline(), self.release()
+        self.assertEqual(patch["format"], "ltspice-zh-patch/1")
+        self.assertEqual(patch["target"], {"file": "LTspice.exe", "version": "26.2.1.3",
+                                           "sha256": self.SHA_EN})
+        self.assertEqual(patch["stats"], {"hit": 2577, "miss": 199, "toolong": 0,
+                                          "same": 0, "unequal": 0, "badslot": 0})
+        recs = patch["records"]
+        self.assertEqual(len(recs), 2577)
+        self.assertEqual(Counter(r["kind"] for r in recs),
+                         {"dialog": 1075, "menu": 1031, "string": 471})
+
+        slots = {s["abs"]: s for s in meta["slots"]}
+        tr = json.loads((REPO / "dict" / "zh_dict.json").read_text(encoding="utf-8"))
+        for r in recs:
+            slot = slots.get(r["off"])
+            self.assertIsNotNone(slot, "记录偏移不在基准槽位中：%r" % r["off"])
+            self.assertEqual((r["kind"], r["text"]), (slot["kind"], slot["text"]))
+            zh = tr.get(r["text"])
+            self.assertTrue(isinstance(zh, str) and zh and zh != r["text"], r["text"])
+            units, room = mp.u16units(zh), slot["nbytes"] // 2
+            self.assertLessEqual(units, room, r["text"])
+            if units < room:
+                pad = " " * (room - units)
+                i = zh.find("\t")
+                zh = (zh[:i] + pad + zh[i:]) if i >= 0 else zh + pad
+            self.assertEqual(r["zh"], zh, r["text"])
+            self.assertEqual(mp.u16units(r["zh"]), room, r["text"])
+            self.assertNotIn("\x00", r["zh"])
+
+        ranges = sorted((r["off"], r["off"] + mp.u16units(r["zh"]) * 2) for r in recs)
+        self.assertTrue(all(a[1] <= b[0] for a, b in zip(ranges, ranges[1:])),
+                        "补丁写入区间重叠")
+        self.assertEqual(len(slots) - len(ranges), 199)
+
+
+class TestRealData262(unittest.TestCase):
+    """对原始英文 26.2.1.3 只读重放；只读备份，不写安装目录。"""
+
+    def setUp(self):
+        if not Path(EN_EXE_262).exists():
+            self.skipTest("未提供原始英文 26.2.1.3 程序（LTSPICE_EN_EXE_262）")
+
+    def test_original_slots_and_patch_reproduce_release_hash(self):
+        raw = Path(EN_EXE_262).read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), TestRelease262.SHA_EN)
+        meta = TestRelease262.baseline(self)
+        self.assertEqual([s["abs"] for s in meta["slots"] if not mp.read_slot(raw, s)], [])
+        patch = TestRelease262.release(self)
+        data = bytearray(raw)
+        stats = {"applied": 0, "already": 0}
+        missing = ap.apply_patch(data, patch, stats,
+                                 ap.resource_span(__import__("pefile").PE(data=raw)))
+        self.assertEqual(missing, [])
+        self.assertEqual(stats["applied"], 2577)
+        self.assertEqual(stats["already"], 0)
+        self.assertEqual((stats["wrong_len"], stats["ambiguous"], stats["rejected"],
+                          stats["conflict"]), (0, 0, 0, 0))
+        self.assertTrue(ap.strip_signature_and_fix_checksum(data))
+        self.assertEqual(hashlib.sha256(bytes(data)).hexdigest(), TestRelease262.SHA_ZH)
 
 
 if __name__ == "__main__":

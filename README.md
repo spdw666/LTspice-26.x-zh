@@ -2,7 +2,14 @@
 
 为 LTspice 的菜单、对话框和提示文字提供简体中文翻译。补丁在本机应用到已安装的 LTspice，仓库只分发文本补丁、词典和工具脚本。
 
-当前补丁以 **Windows 版 LTspice 26.1.1** 为基准，覆盖 **2599 / 2745** 个可翻译槽位。其它版本需要重新生成补丁并验证。
+当前仓库提供两个 Windows 版基准的补丁，共用同一份词典：
+
+| 基准版本 | 补丁 | 已译 / 可翻译槽位 |
+|---|---|---|
+| **LTspice 26.2.1.3** | [`patches/ltspice-26.2.1.3-zh.patch.json`](patches/ltspice-26.2.1.3-zh.patch.json) | 2577 / 2776（92.8%） |
+| LTspice 26.1.1 | [`patches/ltspice-26.1.1-zh.patch.json`](patches/ltspice-26.1.1-zh.patch.json) | 2599 / 2745（94.7%） |
+
+应用前先核对程序版本，选择匹配的补丁。其它版本需要重新生成补丁并验证。
 
 [下载发布包](https://github.com/spdw666/LTspice-26.x-zh/releases/latest) · [更新日志](CHANGELOG.md) · [Agent 使用说明](docs/SKILL.md) · [反馈问题](https://github.com/spdw666/LTspice-26.x-zh/issues)
 
@@ -44,7 +51,12 @@ Get-Item -LiteralPath $Exe | Select-Object FullName, @{Name='Version'; Expressio
 先检查匹配情况；退出码为 `0` 后再应用：
 
 ```powershell
-$Patch = 'patches\ltspice-26.1.1-zh.patch.json'
+$Version = (Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion.Trim()
+$Patch = switch ($Version) {
+    '26.2.1.3' { 'patches\ltspice-26.2.1.3-zh.patch.json' }
+    '26.1.1'   { 'patches\ltspice-26.1.1-zh.patch.json' }
+    default    { throw "没有适配 LTspice $Version 的补丁，请按文末流程重新生成。" }
+}
 
 & $Python tools\apply_patch.py --patch $Patch --exe $Exe --check
 if ($LASTEXITCODE -ne 0) { throw '补丁检查失败，请核对程序版本和输出记录。' }
@@ -59,16 +71,16 @@ if ($LASTEXITCODE -ne 0) { throw '补丁应用失败，请查看命令输出。'
 
 重新启动 LTspice，检查菜单文字，并打开元件属性对话框。再运行一个熟悉的电路，确认仿真结果与应用补丁前一致。
 
-对于基准版 26.1.1，可用哈希核对完整产物：
+可用哈希核对完整产物，结果应与所用基准对应：
 
 ```powershell
 Get-FileHash -LiteralPath $Exe -Algorithm SHA256
 ```
 
-| 文件 | SHA-256 |
-|---|---|
-| 原始英文 26.1.1 | `3c144a2b3ec6a30baac6761c502d99b95aaa40b947ff5eca25b8fbd80d68af72` |
-| 应用当前补丁后 | `e7759a9c113a290b2ec92843281f0fff386bf30891640b5c892396d547419651` |
+| 基准版本 | 原始英文 SHA-256 | 应用对应补丁后 SHA-256 |
+|---|---|---|
+| 26.2.1.3 | `df55998a759798712b74552d126255320e3555fbaac38b6b65f4994be7ee703f` | `8c8f9d0a0bfb5f2e03d0b60eedd3a47e3d2e5c7451f2d9e5a352fa4e552fffec` |
+| 26.1.1 | `3c144a2b3ec6a30baac6761c502d99b95aaa40b947ff5eca25b8fbd80d68af72` | `e7759a9c113a290b2ec92843281f0fff386bf30891640b5c892396d547419651` |
 
 ## 重新应用与还原英文
 
@@ -92,6 +104,17 @@ LTspice 更新可能替换主程序。升级后保留新版本的英文文件，
 
 ## 翻译覆盖
 
+**LTspice 26.2.1.3（Windows）**
+
+| 内容 | 已译 / 可翻译槽位 | 说明 |
+|---|---|---|
+| 菜单 | 1031 / 1061 | 主菜单、右键菜单、下拉项 |
+| 对话框 | 1075 / 1214 | 窗口标题、控件标题 |
+| 字符串表 | 471 / 501 | 状态提示、工具提示、错误信息 |
+| **合计** | **2577 / 2776（92.8%）** | 按资源槽位计数，同一文本可出现多次 |
+
+**LTspice 26.1.1（Windows）**
+
 | 内容 | 已译 / 可翻译槽位 | 说明 |
 |---|---|---|
 | 菜单 | 1031 / 1047 | 主菜单、右键菜单、下拉项 |
@@ -99,7 +122,7 @@ LTspice 更新可能替换主程序。升级后保留新版本的英文文件，
 | 字符串表 | 472 / 499 | 状态提示、工具提示、错误信息 |
 | **合计** | **2599 / 2745（94.7%）** | 按资源槽位计数，同一文本可出现多次 |
 
-元件型号、参数名、格式缩写等保留原文；仍有部分文字未翻译。帮助文档、示例电路、模型库和仿真表达式保持原样。
+元件型号、参数名、格式缩写等保留原文；仍有部分文字未翻译。26.2.1.3 的 199 个未译槽位主要是内部控件名、格式占位符和新版新增文案，例如元件选择窗口的 `Get Product Info` 仍为英文。帮助文档、示例电路、模型库和仿真表达式保持原样。
 
 补丁保持字段的 UTF-16 字节长度，较短译文使用空格补齐，因此某些位置会有额外留白。窗口类名、字体名等结构字段保留原值。
 
@@ -128,7 +151,8 @@ LTspice 更新可能替换主程序。升级后保留新版本的英文文件，
 
 ```powershell
 $Original = "$Exe.orig.bak" # 填写基准版本的原始英文备份路径
-& $Python tools\make_patch.py --slots dict\slots-26.1.1.json --dict dict\zh_dict.json `
+$Slots = 'dict\slots-26.2.1.3.json' # 26.1.1 使用 dict\slots-26.1.1.json
+& $Python tools\make_patch.py --slots $Slots --dict dict\zh_dict.json `
     --exe $Original --out .\custom.patch.json
 if ($LASTEXITCODE -ne 0) { throw '补丁生成失败，请核对基准及槽位信息。' }
 
@@ -151,14 +175,17 @@ $env:SLOTS_OUT = 'slots-new.json'
 
 ## 验证与项目结构
 
-仓库提供 56 项工具链回归测试。真实程序用例读取 `LTSPICE_EN_EXE` 指定的原始英文程序；文件不存在时跳过相应用例。以下示例显式指定备份路径：
+仓库提供 59 项回归测试：其中 55 项工具链或发布数据用例不需要安装 LTspice；4 项真实程序用例分别读取环境变量 `LTSPICE_EN_EXE`（26.1.1）和 `LTSPICE_EN_EXE_262`（26.2.1.3）指定的原始英文程序，文件不存在时自动跳过。以下示例显式指定备份路径：
 
 ```powershell
-$env:LTSPICE_EN_EXE = "$Exe.orig.bak" # 使用其它备份名时填写实际路径
+$env:LTSPICE_EN_EXE = 'D:\path\to\LTspice.exe.orig-26.1.1.bak'
+$env:LTSPICE_EN_EXE_262 = 'D:\path\to\LTspice.exe.orig.bak'
 & $Python tests\test_regression.py -v
 ```
 
 26.1.1 的既有验收结果：130 个对话框模板全部解析；130 个原生创建状态与子控件结构逐项匹配英文版（两版各成功创建 116 个）；17 个菜单资源加载；10 V、两个 1 kΩ 电阻的分压仿真输出为 5.0 V。工具链回归通过不替代其它版本的界面与仿真验收。
+
+26.2.1.3 的验收结果（2026-12-29）：2577 条替换全部定位，未定位、长度不合规、歧义、不合规拒绝均为 0；131 个对话框模板在英文版与汉化版中均可解析，结构字段保持不变，1075 个可翻译字段与词典逐项一致；17 个菜单资源全部加载且菜单项、子菜单结构与命令 ID 一致；60 个字符串块布局不变。实际启动安装版后确认主菜单、工具栏提示、状态栏及元件选择对话框为中文并可正常打开；同一 10 V 分压电路的仿真输出为 5 V，瞬态波形与工作点二进制数据与英文版逐字节一致。比对仅覆盖本机这份 26.2.1.3 原始程序，不代替其它版本或后续更新的验证。
 
 | 路径 | 用途 |
 |---|---|
